@@ -1,100 +1,144 @@
-# 📶 Cellular IoT Monitoring System using A7670G and MQTT
+<div align="center">
 
-## 📌 Project Overview
-This project involves the development of a **cellular IoT monitoring and control system** using two custom electronic boards based on **A7670G cellular modules**.
+<img src="docs/banner.svg?v=1" alt="Cellular Irrigation - 4G IoT monitoring and pump control" width="100%">
 
-Both boards transmit data over the **cellular network** to an **MQTT broker**. The first board focuses on environmental monitoring, while the second board integrates additional sensing, multimedia data acquisition, and remote actuation capabilities. Data collected from the MQTT broker is visualized and stored using a **LabVIEW-based interface**, enabling real-time monitoring and local database generation.
+<img src="docs/assets/badges.svg?v=1" alt="Lilygo A7670G, 4G LTE, MQTT, App Inventor, LabVIEW, Arduino, Altium Designer">
 
-This project demonstrates skills in:
-- Cellular IoT communications  
-- MQTT-based data transmission  
-- Embedded systems design  
-- Data visualization and logging  
-- End-to-end IoT system integration  
+</div>
 
 ---
 
-## 🎯 Motivation
-The goal of this project was to design a **scalable cellular IoT architecture** capable of handling heterogeneous data sources, including environmental sensors, distance measurements, multimedia inputs, and remote actuation.
+<img src="docs/assets/h-overview.svg?v=1" alt="Overview" width="100%">
 
-By integrating MQTT communication with LabVIEW-based visualization, the system provides a complete workflow from **data acquisition to analysis**, suitable for industrial, research, or monitoring applications.
+**Cellular Irrigation** is a remote irrigation system that works over the **4G cellular network**, so it needs no Wi-Fi at the field. Two custom boards measure the plant and its water tank, publish the data through **MQTT**, and let the user turn the **pump** on and off from a phone.
+
+This repository shows the two boards, their firmware and the mobile app **IrrigaTech**.
+
+- **Data board:** air temperature and humidity, soil moisture and battery level.
+- **Control board:** water depth, battery voltage and the relay that drives a DC pump.
+- **4G LTE connection** on both boards through a Lilygo A7670G module.
+- **Mobile app** built with MIT App Inventor: login, live readings and a pump button.
+- **Custom boards** designed in Altium Designer, with the [schematics](schematic) included as PDF.
+
+<img src="docs/assets/h-how.svg?v=1" alt="How it works" width="100%">
+
+<img src="docs/assets/architecture.svg?v=1" alt="Cellular Irrigation architecture, from the sensors to the MQTT broker, the app and LabVIEW" width="100%">
+
+Each board reads its sensors and, every 5 seconds, publishes a JSON message to an MQTT broker through the 4G modem. If the connection drops, the board reconnects by itself.
+
+The app subscribes to both topics and shows the values. When the user presses the pump button, the app publishes `1` or `0` to the control topic, and the control board switches the relay. The data can also be shown in a LabVIEW application on a PC (the LabVIEW files are not part of this repository).
+
+<img src="docs/assets/h-hardware.svg?v=1" alt="Hardware" width="100%">
+
+| Block | Data board (Board 01) | Control board (Board 02) |
+|---|---|---|
+| Module | Lilygo A7670G with ESP32 | Lilygo A7670G with ESP32-S3 |
+| Network | 4G LTE, data connection with APN `internet` | 4G LTE, data connection with APN `internet` |
+| Sensors | DHT11 (air), capacitive soil sensor, DS3231 RTC | HC-SR04 (water depth), MAX17048 fuel gauge, DS3231 RTC |
+| Battery | Resistor divider to read the 18650 cell | 18650 holder and a TP4056 USB-C charger module |
+| Output | None | Relay module and a screw terminal for the DC pump (VMOT) |
+| Power for the pump | None | Boost converter, with jumpers EN +5V and EN MOT |
+| Extra | RGB header | MAX98357A I2S amplifier for a speaker |
+
+<p align="center">
+  <img src="docs/photos/boards-overview.jpg?v=1" alt="The data board carrier next to a Lilygo A7670G module, and the assembled control board" width="100%">
+</p>
+
+### Data board
+
+The carrier holds the Lilygo module on two rows of pins and has headers for the capacitive sensor, the DHT11 and an RGB output. The soil sensor is read on IO33, the DHT11 on IO25 and the battery divider on IO35. The [schematic](schematic/Board01_DAQ.pdf) is included as a PDF.
+
+<p align="center">
+  <img src="docs/photos/board1-3d.jpg?v=1" alt="3D view of the data board" width="38%">
+  <img src="docs/photos/board1-pcb.jpg?v=1" alt="Bare data board" width="38%">
+</p>
+
+### Control board
+
+The control board carries the Lilygo module with its battery, the relay, the boost converter, the charger, the RTC, the audio amplifier and its own 18650 holder. The silkscreen shows the pin map: TRG IO42, ECH IO39, RLY IO41, SCL IO1, SDA IO21, and LRC IO4, BCLK IO5, DIN IO6 for the audio. The [schematic](schematic/Board02_Control.pdf) is included as a PDF.
+
+<p align="center">
+  <img src="docs/photos/board2-assembled.jpg?v=1" alt="Assembled control board" width="32%">
+  <img src="docs/photos/board2-3d.jpg?v=1" alt="3D view of the control board" width="32%">
+  <img src="docs/photos/board2-pcb.jpg?v=1" alt="Bare control board" width="32%">
+</p>
+
+<img src="docs/assets/h-firmware.svg?v=1" alt="Firmware" width="100%">
+
+The firmware is written in Arduino. Each board connects to the 4G network with TinyGSM, then to the MQTT broker with PubSubClient, and publishes one message every 5 seconds. All values are sent as text with two decimals.
+
+| Board | Topic | Direction | Message |
+|---|---|---|---|
+| Data | `Julian/SM/sensores/pub` | Board to broker | `{"TempAmb","HumAmb","HumSuelo","Battery1"}` |
+| Control | `Julian/SM/control/pub` | Board to broker | `{"Battery2","Profundidad","State"}` |
+| Control | `Julian/SM/control/sub` | Broker to board | `1` turns the relay on, `0` turns it off |
+
+- `TempAmb` is in °C and `HumAmb` in %. `HumSuelo` is the soil moisture in %, scaled from the 10-bit reading of the capacitive sensor.
+- `Battery1` is the charge in %, computed from the cell voltage between 3.0 V and 4.2 V. `Battery2` is the cell voltage in V, read from the MAX17048.
+- `Profundidad` is the distance in cm measured by the HC-SR04.
+- The relay module is driven active-low, and `State` is the level read on the relay pin, so it reads `0` while the pump is on.
+
+There are four sketches:
+
+- [`code/Cellular_Riego_DataBoard`](code/Cellular_Riego_DataBoard) is the firmware of the data board.
+- [`code/Cellular_Riego_MotorBoard`](code/Cellular_Riego_MotorBoard) is the firmware of the control board.
+- The two `_Test` sketches read the sensors, the RTC and the battery over the serial port, without the network.
+
+It uses the TinyGSM, PubSubClient, DHT sensor and RTClib libraries. The APN, the broker and the topics are set at the top of each sketch. The firmware holds no credentials.
+
+<img src="docs/assets/h-app.svg?v=1" alt="Mobile app" width="100%">
+
+<p align="center">
+  <img src="docs/photos/app-screens.jpg?v=1" alt="IrrigaTech app screens: login, live readings with the pump button, and main menu" width="100%">
+</p>
+
+**IrrigaTech** is an Android app made with MIT App Inventor and the Paho MQTT extension.
+
+- **Login:** the user and the password are checked against a Google Sheet, and new users can register.
+- **Main menu:** the **Sensores** button opens the live screen.
+- **Live screen:** **Conectar** connects to the broker. The app subscribes to both topics and shows the readings of the control board and of the data board. The **Activar Motor** button publishes `1` or `0` to turn the pump on or off.
+- The **Cámara** and **Nosotros** buttons are placeholders and return to the main menu.
+
+The [`apk`](apk) folder has the installable `.apk` and the `.aia` source, which can be imported into MIT App Inventor.
+
+<img src="docs/assets/h-status.svg?v=1" alt="Status and next steps" width="100%">
+
+The project is an **experimental prototype**. The boards and the app work together, and the firmware uses a public test broker so it can be tried without any account. That broker has no authentication or encryption, so anyone who knows the topics can read them or send commands.
+
+- Add authentication and TLS to the MQTT connection.
+- Give each board its own MQTT client ID.
+- Store the readings in the cloud for history and analytics.
+- Optimize the power consumption of the nodes.
+- Use the audio amplifier of the control board and complete the Camera and About screens of the app.
+
+<img src="docs/assets/h-structure.svg?v=1" alt="Repository structure" width="100%">
+
+```
+docs/
+  banner.svg      Banner
+  assets/         Section headers, badges and diagram
+  photos/         Boards, 3D views and app screens
+apk/
+  IrrigaTech_MQTT.apk   Installable app
+  IrrigaTech_MQTT.aia   MIT App Inventor project
+code/
+  Cellular_Riego_DataBoard/        Data board firmware
+  Cellular_Riego_DataBoard_Test/   Data board sensor test
+  Cellular_Riego_MotorBoard/       Control board firmware
+  Cellular_Riego_MotorBoard_Test/  Control board sensor test
+schematic/
+  Board01_DAQ.pdf      Data board schematic
+  Board02_Control.pdf  Control board schematic
+```
+
+Intended for educational and research purposes. License to be defined.
+
+Designed and built by **Yafhers Mendoza** for Julian, with his authorization to show it here.
 
 ---
 
-## 🧠 System Description
-- **Board 1 (Environmental Node):**
-  - Measures temperature and humidity
-  - Tracks time using an RTC module
-  - Sends data to an MQTT broker via cellular connectivity
+<div align="center">
 
-- **Board 2 (Advanced Monitoring & Control Node):**
-  - Measures distance
-  - Includes RTC-based time tracking
-  - Captures camera and audio data
-  - Controls a water pump via relay (remote activation)
-  - Transmits all data via cellular MQTT
+Made by <a href="https://github.com/yafhers"><b>Yafhers Mendoza</b></a> · Electronic Engineer · FPGA · PCB Design · Embedded Systems
 
-- **Backend & Visualization:**
-  - Data is retrieved from the MQTT broker
-  - LabVIEW interface displays real-time graphs
-  - Local databases are generated for data logging and analysis
-
----
-
-## 🧩 Project Structure
-
-1. **code/**  
-   Firmware source code for both cellular IoT boards, including sensor acquisition, MQTT communication, and control logic.
-
-2. **apk/**  
-   Mobile application files developed using MIT App Inventor.
-
-3. **schematic/**  
-   Electrical schematics of the custom-designed PCBs.
-
----
-
-## 🛠️ Hardware Used
-- **Cellular Module:** Lilygo A7670G  
-- **Microcontroller:** ESP32-S3  
-- **Custom Hardware:**  
-  - PCBs designed using Altium Designer  
-  - Relay module for pump control  
-  - Environmental, distance, camera, and audio sensors  
-
----
-
-## 💻 Software & Tools
-- **Altium Designer** – PCB design  
-- **Arduino IDE** – Firmware development  
-- **SolidWorks** – Mechanical and enclosure design  
-- **MIT App Inventor** – Mobile application development  
-- **LabVIEW** – Data visualization and local database generation  
-
----
-
-## 🚧 Project Status
-**Experimental**
-
-This system is currently in an experimental phase and serves as a test platform for advanced cellular IoT monitoring and control applications.
-
----
-
-## 📚 Future Work
-- Secure MQTT communication (TLS)
-- Cloud-based data analytics
-- Multimedia data compression and optimization
-- Power optimization for long-term deployment
-- Integration with AI-based data analysis pipelines
-
----
-
-## 📄 License
-This project is intended for **educational and research purposes**.  
-License to be defined.
-
----
-
-## ✍️ Author
-**Yafhers Mendoza**  
-Cellular IoT & Embedded Systems Design
+</div>
