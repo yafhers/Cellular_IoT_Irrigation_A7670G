@@ -18,6 +18,7 @@ This repository shows the two boards, their firmware and the mobile app **Irriga
 - **Control board:** water depth, battery voltage and the relay that drives a DC pump.
 - **4G LTE connection** on both boards through a Lilygo A7670G module.
 - **Mobile app** built with MIT App Inventor: login, live readings and a pump button.
+- **LabVIEW HMI** for the PC: live values, charts, a data table and manual pump control.
 - **Custom boards** designed in Altium Designer, with the [schematics](schematic) included as PDF.
 
 <img src="docs/assets/h-how.svg?v=1" alt="How it works" width="100%">
@@ -26,7 +27,7 @@ This repository shows the two boards, their firmware and the mobile app **Irriga
 
 Each board reads its sensors and, every 5 seconds, publishes a JSON message to an MQTT broker through the 4G modem. If the connection drops, the board reconnects by itself.
 
-The app subscribes to both topics and shows the values. When the user presses the pump button, the app publishes `1` or `0` to the control topic, and the control board switches the relay. The data can also be shown in a LabVIEW application on a PC (the LabVIEW files are not part of this repository).
+The app subscribes to both topics and shows the values. When the user presses the pump button, the app publishes `1` or `0` to the control topic, and the control board switches the relay. A LabVIEW HMI on a PC shows the same data in a desktop dashboard (the LabVIEW project is not part of this repository).
 
 <img src="docs/assets/h-hardware.svg?v=1" alt="Hardware" width="100%">
 
@@ -101,6 +102,32 @@ It uses the TinyGSM, PubSubClient, DHT sensor and RTClib libraries. The APN, the
 
 The [`apk`](apk) folder has the installable `.apk` and the `.aia` source, which can be imported into MIT App Inventor.
 
+<img src="docs/assets/h-labview.svg?v=1" alt="LabVIEW HMI" width="100%">
+
+The **Sistema de Riego IOT** HMI runs on a PC. It was built in LabVIEW and has the same IrrigaTech look as the mobile app. It has five tabs:
+
+- **Login:** user and password, and the battery state of the two devices at the bottom of every screen.
+- **Monitoreo:** soil moisture, ambient humidity and ambient temperature, and a **Control del Motor** panel with a manual mode switch for the pump.
+- **Graficos:** one live chart per variable and a table with soil moisture, ambient humidity, temperature, time and date.
+- **Camara:** water depth in a tank gauge, a video panel and buttons to record, play and send audio.
+- **Configuracion:** MQTT connection state of the monitoring and control devices, and a path to save the table with **Descargar Tabla**.
+
+The video panel and the audio buttons are part of the interface design. The firmware published here does not send video or audio yet.
+
+<p align="center">
+  <img src="docs/photos/labview-login.jpg?v=1" alt="LabVIEW HMI login screen" width="49%">
+  <img src="docs/photos/labview-monitoring.jpg?v=1" alt="LabVIEW HMI monitoring tab with the motor control" width="49%">
+</p>
+
+<p align="center">
+  <img src="docs/photos/labview-charts.jpg?v=1" alt="LabVIEW HMI charts tab" width="49%">
+  <img src="docs/photos/labview-camera.jpg?v=1" alt="LabVIEW HMI camera tab with the tank depth and the audio buttons" width="49%">
+</p>
+
+<p align="center">
+  <img src="docs/photos/labview-settings.jpg?v=1" alt="LabVIEW HMI settings tab with the MQTT connection state" width="49%">
+</p>
+
 <img src="docs/assets/h-status.svg?v=1" alt="Status and next steps" width="100%">
 
 The project is an **experimental prototype**. The boards and the app work together, and the firmware uses a public test broker so it can be tried without any account. That broker has no authentication or encryption, so anyone who knows the topics can read them or send commands.
@@ -109,7 +136,7 @@ The project is an **experimental prototype**. The boards and the app work togeth
 - Give each board its own MQTT client ID.
 - Store the readings in the cloud for history and analytics.
 - Optimize the power consumption of the nodes.
-- Use the audio amplifier of the control board and complete the Camera and About screens of the app.
+- Add the camera and the audio features of the HMI, using the audio amplifier of the control board, and complete the Camera and About screens of the app.
 
 <img src="docs/assets/h-structure.svg?v=1" alt="Repository structure" width="100%">
 
@@ -117,7 +144,7 @@ The project is an **experimental prototype**. The boards and the app work togeth
 docs/
   banner.svg      Banner
   assets/         Section headers, badges and diagram
-  photos/         Boards, 3D views and app screens
+  photos/         Boards, 3D views, app and HMI screens
 apk/
   IrrigaTech_MQTT.apk   Installable app
   IrrigaTech_MQTT.aia   MIT App Inventor project
